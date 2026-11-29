@@ -1,0 +1,54 @@
+name: Build Vayora Authenticator APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack uploaded project zips (vayora-verify-*.zip in the repo root)
+        run: |
+          shopt -s nullglob
+          found=0
+          for z in vayora-verify-*.zip; do
+            unzip -o "$z" && rm -f "$z"
+            found=1
+          done
+          if [ "$found" = "1" ]; then
+            git config user.name "build-bot"
+            git config user.email "build-bot@users.noreply.github.com"
+            git add -A
+            git commit -m "Unpack uploaded project" || true
+            git push || true
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: 8.9
+
+      - name: Build debug APK
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Show APK checksum
+        run: |
+          apk=$(ls app/build/outputs/apk/debug/*.apk | head -n 1)
+          echo "### Vayora Authenticator APK" >> "$GITHUB_STEP_SUMMARY"
+          echo "SHA-256: \`$(sha256sum "$apk" | cut -d' ' -f1)\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vayora-authenticator-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
